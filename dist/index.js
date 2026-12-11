@@ -43,6 +43,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.run = run;
 const core = __importStar(__nccwpck_require__(2186));
 const model_1 = __nccwpck_require__(1359);
+const resolve_editor_image_1 = __nccwpck_require__(4946);
 async function run() {
     try {
         model_1.Action.checkCompatibility();
@@ -52,11 +53,16 @@ async function run() {
             editorVersion,
             customImage,
             containerRegistryRepository,
-            containerRegistryImageVersion,
+            containerRegistryImageVersion: containerRegistryImageVersion || '3',
         });
         const runnerContext = model_1.Action.runnerContext();
         try {
-            await model_1.Docker.run(baseImage, {
+            const image = await (0, resolve_editor_image_1.resolveEditorImage)(baseImage.toString(), {
+                customImage,
+                repository: containerRegistryRepository,
+                generation: containerRegistryImageVersion,
+            });
+            await model_1.Docker.run(image, {
                 actionFolder,
                 editorVersion,
                 workspace,
@@ -696,7 +702,7 @@ class Input {
         const dockerIsolationMode = (0, core_1.getInput)('dockerIsolationMode') || 'default';
         const runAsHostUser = (0, core_1.getInput)('runAsHostUser') || 'false';
         const containerRegistryRepository = (0, core_1.getInput)('containerRegistryRepository') || 'unityci/editor';
-        const containerRegistryImageVersion = (0, core_1.getInput)('containerRegistryImageVersion') || '3';
+        const containerRegistryImageVersion = (0, core_1.getInput)('containerRegistryImageVersion');
         // Validate input
         if (!this.testModes.includes(testMode)) {
             throw new Error(`Invalid testMode ${testMode}`);
@@ -963,6 +969,55 @@ const Platform = {
     },
 };
 exports["default"] = Platform;
+
+
+/***/ }),
+
+/***/ 4946:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.resolveEditorImage = resolveEditorImage;
+const exec_1 = __nccwpck_require__(1514);
+async function isLocal(image) {
+    const { exitCode, stderr } = await (0, exec_1.getExecOutput)('docker', ['image', 'inspect', image], {
+        silent: true,
+        ignoreReturnCode: true,
+    });
+    if (exitCode === 0)
+        return true;
+    if (stderr.includes(`No such image: ${image}`))
+        return false;
+    throw new Error(`Docker could not inspect ${image}: ${stderr.trim()}`);
+}
+async function resolveEditorImage(image, { customImage, repository, generation }, inspect = isLocal, request = fetch) {
+    if (customImage || generation || repository !== 'unityci/editor')
+        return image;
+    const generation4 = `${image.slice(0, -1)}4`;
+    for (const candidate of [image, generation4]) {
+        if (await inspect(candidate))
+            return candidate;
+        const tag = candidate.slice('unityci/editor:'.length);
+        const url = `https://hub.docker.com/v2/repositories/unityci/editor/tags/${encodeURIComponent(tag)}/`;
+        let status;
+        try {
+            const response = await request(url, { signal: AbortSignal.timeout(5000) });
+            status = response.status;
+            await response.body?.cancel();
+        }
+        catch (error) {
+            throw new Error(`Could not check ${candidate} on Docker Hub. Set containerRegistryImageVersion or customImage to use a known image.`, { cause: error });
+        }
+        if (status === 200)
+            return candidate;
+        if (status !== 404) {
+            throw new Error(`Docker Hub returned HTTP ${status} while checking ${candidate}. Set containerRegistryImageVersion or customImage to use a known image.`);
+        }
+    }
+    throw new Error(`Unity editor images ${image} and ${generation4} are unavailable on Docker Hub.`);
+}
 
 
 /***/ }),
@@ -23604,6 +23659,7 @@ function defaultFactory (origin, opts) {
 
 class Agent extends DispatcherBase {
   constructor ({ factory = defaultFactory, maxRedirections = 0, connect, ...options } = {}) {
+
     if (typeof factory !== 'function') {
       throw new InvalidArgumentError('factory must be a function.')
     }
@@ -23991,9 +24047,6 @@ const EMPTY_BUF = Buffer.alloc(0)
 const FastBuffer = Buffer[Symbol.species]
 const addListener = util.addListener
 const removeAllListeners = util.removeAllListeners
-const kIdleSocketValidation = Symbol('kIdleSocketValidation')
-const kIdleSocketValidationTimeout = Symbol('kIdleSocketValidationTimeout')
-const kSocketUsed = Symbol('kSocketUsed')
 
 let extractBody
 
@@ -24216,69 +24269,27 @@ class Parser {
 
       const offset = llhttp.llhttp_get_error_pos(this.ptr) - currentBufferPtr
 
-      if (ret !== constants.ERROR.OK) {
-        const body = data.subarray(offset)
-
-        if (ret === constants.ERROR.PAUSED_UPGRADE) {
-          this.onUpgrade(body)
-        } else if (ret === constants.ERROR.PAUSED) {
-          this.paused = true
-          socket.unshift(body)
-        } else {
-          throw this.createError(ret, body)
+      if (ret === constants.ERROR.PAUSED_UPGRADE) {
+        this.onUpgrade(data.slice(offset))
+      } else if (ret === constants.ERROR.PAUSED) {
+        this.paused = true
+        socket.unshift(data.slice(offset))
+      } else if (ret !== constants.ERROR.OK) {
+        const ptr = llhttp.llhttp_get_error_reason(this.ptr)
+        let message = ''
+        /* istanbul ignore else: difficult to make a test case for */
+        if (ptr) {
+          const len = new Uint8Array(llhttp.memory.buffer, ptr).indexOf(0)
+          message =
+            'Response does not match the HTTP/1.1 protocol (' +
+            Buffer.from(llhttp.memory.buffer, ptr, len).toString() +
+            ')'
         }
+        throw new HTTPParserError(message, constants.ERROR[ret], data.slice(offset))
       }
     } catch (err) {
       util.destroy(socket, err)
     }
-  }
-
-  finish () {
-    assert(currentParser === null)
-    assert(this.ptr != null)
-    assert(!this.paused)
-
-    const { llhttp } = this
-
-    let ret
-
-    try {
-      currentParser = this
-      ret = llhttp.llhttp_finish(this.ptr)
-    } finally {
-      currentParser = null
-    }
-
-    if (ret === constants.ERROR.OK) {
-      return null
-    }
-
-    if (ret === constants.ERROR.PAUSED || ret === constants.ERROR.PAUSED_UPGRADE) {
-      this.paused = true
-      return null
-    }
-
-    return this.createError(ret, EMPTY_BUF)
-  }
-
-  createError (ret, data) {
-    const { llhttp, contentLength, bytesRead } = this
-
-    if (contentLength && bytesRead !== parseInt(contentLength, 10)) {
-      return new ResponseContentLengthMismatchError()
-    }
-
-    const ptr = llhttp.llhttp_get_error_reason(this.ptr)
-    let message = ''
-    if (ptr) {
-      const len = new Uint8Array(llhttp.memory.buffer, ptr).indexOf(0)
-      message =
-        'Response does not match the HTTP/1.1 protocol (' +
-        Buffer.from(llhttp.memory.buffer, ptr, len).toString() +
-        ')'
-    }
-
-    return new HTTPParserError(message, constants.ERROR[ret], data)
   }
 
   destroy () {
@@ -24305,11 +24316,6 @@ class Parser {
 
     /* istanbul ignore next: difficult to make a test case for */
     if (socket.destroyed) {
-      return -1
-    }
-
-    if (client[kRunning] === 0) {
-      util.destroy(socket, new SocketError('bad response', util.getSocketInfo(socket)))
       return -1
     }
 
@@ -24413,11 +24419,6 @@ class Parser {
 
     /* istanbul ignore next: difficult to make a test case for */
     if (socket.destroyed) {
-      return -1
-    }
-
-    if (client[kRunning] === 0) {
-      util.destroy(socket, new SocketError('bad response', util.getSocketInfo(socket)))
       return -1
     }
 
@@ -24594,7 +24595,6 @@ class Parser {
     request.onComplete(headers)
 
     client[kQueue][client[kRunningIdx]++] = null
-    socket[kSocketUsed] = true
 
     if (socket[kWriting]) {
       assert(client[kRunning] === 0)
@@ -24653,9 +24653,6 @@ async function connectH1 (client, socket) {
   socket[kWriting] = false
   socket[kReset] = false
   socket[kBlocking] = false
-  socket[kIdleSocketValidation] = 0
-  socket[kIdleSocketValidationTimeout] = null
-  socket[kSocketUsed] = false
   socket[kParser] = new Parser(client, socket, llhttpInstance)
 
   addListener(socket, 'error', function (err) {
@@ -24666,11 +24663,8 @@ async function connectH1 (client, socket) {
     // On Mac OS, we get an ECONNRESET even if there is a full body to be forwarded
     // to the user.
     if (err.code === 'ECONNRESET' && parser.statusCode && !parser.shouldKeepAlive) {
-      const parserErr = parser.finish()
-      if (parserErr) {
-        this[kError] = parserErr
-        this[kClient][kOnError](parserErr)
-      }
+      // We treat all incoming data so for as a valid response.
+      parser.onMessageComplete()
       return
     }
 
@@ -24689,10 +24683,8 @@ async function connectH1 (client, socket) {
     const parser = this[kParser]
 
     if (parser.statusCode && !parser.shouldKeepAlive) {
-      const parserErr = parser.finish()
-      if (parserErr) {
-        util.destroy(this, parserErr)
-      }
+      // We treat all incoming data so far as a valid response.
+      parser.onMessageComplete()
       return
     }
 
@@ -24702,11 +24694,10 @@ async function connectH1 (client, socket) {
     const client = this[kClient]
     const parser = this[kParser]
 
-    clearIdleSocketValidation(this)
-
     if (parser) {
       if (!this[kError] && parser.statusCode && !parser.shouldKeepAlive) {
-        this[kError] = parser.finish() || this[kError]
+        // We treat all incoming data so far as a valid response.
+        parser.onMessageComplete()
       }
 
       this[kParser].destroy()
@@ -24769,7 +24760,7 @@ async function connectH1 (client, socket) {
       return socket.destroyed
     },
     busy (request) {
-      if (socket[kWriting] || socket[kReset] || socket[kBlocking] || socket[kIdleSocketValidation] === 1) {
+      if (socket[kWriting] || socket[kReset] || socket[kBlocking]) {
         return true
       }
 
@@ -24807,31 +24798,6 @@ async function connectH1 (client, socket) {
   }
 }
 
-function clearIdleSocketValidation (socket) {
-  if (socket[kIdleSocketValidationTimeout]) {
-    clearTimeout(socket[kIdleSocketValidationTimeout])
-    socket[kIdleSocketValidationTimeout] = null
-  }
-
-  socket[kIdleSocketValidation] = 0
-}
-
-function scheduleIdleSocketValidation (client, socket) {
-  socket[kIdleSocketValidation] = 1
-  socket[kIdleSocketValidationTimeout] = setTimeout(() => {
-    socket[kIdleSocketValidationTimeout] = null
-    socket[kIdleSocketValidation] = 2
-
-    if (client[kSocket] === socket && !socket.destroyed) {
-      client[kResume]()
-    }
-  }, 0)
-  socket[kIdleSocketValidationTimeout].unref?.()
-}
-
-/**
- * @param {import('./client.js')} client
- */
 function resumeH1 (client) {
   const socket = client[kSocket]
 
@@ -24844,32 +24810,6 @@ function resumeH1 (client) {
     } else if (socket[kNoRef] && socket.ref) {
       socket.ref()
       socket[kNoRef] = false
-    }
-
-    if (client[kRunning] === 0 && client[kPending] > 0 && socket[kSocketUsed]) {
-      if (socket[kIdleSocketValidation] === 0) {
-        scheduleIdleSocketValidation(client, socket)
-        socket[kParser].readMore()
-        if (socket.destroyed) {
-          return
-        }
-        return
-      }
-
-      if (socket[kIdleSocketValidation] === 1) {
-        socket[kParser].readMore()
-        if (socket.destroyed) {
-          return
-        }
-        return
-      }
-    }
-
-    if (client[kRunning] === 0) {
-      socket[kParser].readMore()
-      if (socket.destroyed) {
-        return
-      }
     }
 
     if (client[kSize] === 0) {
@@ -24965,7 +24905,6 @@ function writeH1 (client, request) {
   }
 
   const socket = client[kSocket]
-  clearIdleSocketValidation(socket)
 
   const abort = (err) => {
     if (request.aborted || request.completed) {
@@ -26838,7 +26777,6 @@ class DispatcherBase extends Dispatcher {
 
   get webSocketOptions () {
     return {
-      maxFragments: this[kWebSocketOptions].maxFragments ?? 131072,
       maxPayloadSize: this[kWebSocketOptions].maxPayloadSize ?? 128 * 1024 * 1024
     }
   }
@@ -32775,25 +32713,32 @@ function parseUnparsedAttributes (unparsedAttributes, cookieAttributeList = {}) 
     // If the attribute-name case-insensitively matches the string
     // "SameSite", the user agent MUST process the cookie-av as follows:
 
-    const attributeValueLowercase = attributeValue.toLowerCase()
+    // 1. Let enforcement be "Default".
+    let enforcement = 'Default'
 
-    // 1. If cookie-av's attribute-value is a case-insensitive match for
-    //    "None", append an attribute to the cookie-attribute-list with an
-    //    attribute-name of "SameSite" and an attribute-value of "None".
-    if (attributeValueLowercase === 'none') {
-      cookieAttributeList.sameSite = 'None'
-    } else if (attributeValueLowercase === 'strict') {
-      // 2. If cookie-av's attribute-value is a case-insensitive match for
-      //    "Strict", append an attribute to the cookie-attribute-list with
-      //    an attribute-name of "SameSite" and an attribute-value of
-      //    "Strict".
-      cookieAttributeList.sameSite = 'Strict'
-    } else if (attributeValueLowercase === 'lax') {
-      // 3. If cookie-av's attribute-value is a case-insensitive match for
-      //    "Lax", append an attribute to the cookie-attribute-list with an
-      //    attribute-name of "SameSite" and an attribute-value of "Lax".
-      cookieAttributeList.sameSite = 'Lax'
+    const attributeValueLowercase = attributeValue.toLowerCase()
+    // 2. If cookie-av's attribute-value is a case-insensitive match for
+    //    "None", set enforcement to "None".
+    if (attributeValueLowercase.includes('none')) {
+      enforcement = 'None'
     }
+
+    // 3. If cookie-av's attribute-value is a case-insensitive match for
+    //    "Strict", set enforcement to "Strict".
+    if (attributeValueLowercase.includes('strict')) {
+      enforcement = 'Strict'
+    }
+
+    // 4. If cookie-av's attribute-value is a case-insensitive match for
+    //    "Lax", set enforcement to "Lax".
+    if (attributeValueLowercase.includes('lax')) {
+      enforcement = 'Lax'
+    }
+
+    // 5. Append an attribute to the cookie-attribute-list with an
+    //    attribute-name of "SameSite" and an attribute-value of
+    //    enforcement.
+    cookieAttributeList.sameSite = enforcement
   } else {
     cookieAttributeList.unparsed ??= []
 
@@ -45619,11 +45564,6 @@ const { closeWebSocketConnection } = __nccwpck_require__(8380)
 const { PerMessageDeflate } = __nccwpck_require__(8236)
 const { MessageSizeExceededError } = __nccwpck_require__(8045)
 
-function failWebsocketConnectionWithCode (ws, code, reason) {
-  closeWebSocketConnection(ws, code, reason, Buffer.byteLength(reason))
-  failWebsocketConnection(ws, reason)
-}
-
 // This code was influenced by ws released under the MIT license.
 // Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
 // Copyright (c) 2013 Arnout Kazemier and contributors
@@ -45644,22 +45584,18 @@ class ByteParser extends Writable {
   #extensions
 
   /** @type {number} */
-  #maxFragments
-
-  /** @type {number} */
   #maxPayloadSize
 
   /**
    * @param {import('./websocket').WebSocket} ws
    * @param {Map<string, string>|null} extensions
-   * @param {{ maxFragments?: number, maxPayloadSize?: number }} [options]
+   * @param {{ maxPayloadSize?: number }} [options]
    */
   constructor (ws, extensions, options = {}) {
     super()
 
     this.ws = ws
     this.#extensions = extensions == null ? new Map() : extensions
-    this.#maxFragments = options.maxFragments ?? 0
     this.#maxPayloadSize = options.maxPayloadSize ?? 0
 
     if (this.#extensions.has('permessage-deflate')) {
@@ -45683,9 +45619,9 @@ class ByteParser extends Writable {
     if (
       this.#maxPayloadSize > 0 &&
       !isControlFrame(this.#info.opcode) &&
-      this.#info.payloadLength + this.#fragmentsBytes > this.#maxPayloadSize
+      this.#info.payloadLength > this.#maxPayloadSize
     ) {
-      failWebsocketConnectionWithCode(this.ws, 1009, 'Payload size exceeds maximum allowed size')
+      failWebsocketConnection(this.ws, 'Payload size exceeds maximum allowed size')
       return false
     }
 
@@ -45850,12 +45786,10 @@ class ByteParser extends Writable {
           this.#state = parserStates.INFO
         } else {
           if (!this.#info.compressed) {
-            if (!this.writeFragments(body)) {
-              return
-            }
+            this.writeFragments(body)
 
             if (this.#maxPayloadSize > 0 && this.#fragmentsBytes > this.#maxPayloadSize) {
-              failWebsocketConnectionWithCode(this.ws, 1009, new MessageSizeExceededError().message)
+              failWebsocketConnection(this.ws, new MessageSizeExceededError().message)
               return
             }
 
@@ -45874,17 +45808,14 @@ class ByteParser extends Writable {
               this.#info.fin,
               (error, data) => {
                 if (error) {
-                  const code = error instanceof MessageSizeExceededError ? 1009 : 1007
-                  failWebsocketConnectionWithCode(this.ws, code, error.message)
+                  failWebsocketConnection(this.ws, error.message)
                   return
                 }
 
-                if (!this.writeFragments(data)) {
-                  return
-                }
+                this.writeFragments(data)
 
                 if (this.#maxPayloadSize > 0 && this.#fragmentsBytes > this.#maxPayloadSize) {
-                  failWebsocketConnectionWithCode(this.ws, 1009, new MessageSizeExceededError().message)
+                  failWebsocketConnection(this.ws, new MessageSizeExceededError().message)
                   return
                 }
 
@@ -45954,17 +45885,8 @@ class ByteParser extends Writable {
   }
 
   writeFragments (fragment) {
-    if (
-      this.#maxFragments > 0 &&
-      this.#fragments.length === this.#maxFragments
-    ) {
-      failWebsocketConnectionWithCode(this.ws, 1008, 'Too many message fragments')
-      return false
-    }
-
     this.#fragmentsBytes += fragment.length
     this.#fragments.push(fragment)
-    return true
   }
 
   consumeFragments () {
@@ -47017,12 +46939,9 @@ class WebSocket extends EventTarget {
     // once this happens, the connection is open
     this[kResponse] = response
 
-    const webSocketOptions = this[kController]?.dispatcher?.webSocketOptions
-    const maxFragments = webSocketOptions?.maxFragments
-    const maxPayloadSize = webSocketOptions?.maxPayloadSize
+    const maxPayloadSize = this[kController]?.dispatcher?.webSocketOptions?.maxPayloadSize
 
     const parser = new ByteParser(this, parsedExtensions, {
-      maxFragments,
       maxPayloadSize
     })
     parser.on('drain', onParserDrain)
