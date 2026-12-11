@@ -128,7 +128,7 @@ class Input {
 
     const runAsHostUser = getInput('runAsHostUser') || 'false';
     const containerRegistryRepository = getInput('containerRegistryRepository') || 'unityci/editor';
-    const containerRegistryImageVersion = getInput('containerRegistryImageVersion') || '3';
+    const containerRegistryImageVersion = getInput('containerRegistryImageVersion');
 
     // Validate input
     if (!this.testModes.includes(testMode)) {

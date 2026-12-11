@@ -1,5 +1,6 @@
 import * as core from '@actions/core';
 import { Action, Docker, ImageTag, Input, Output, ResultsCheck } from './model';
+import { resolveEditorImage } from './model/resolve-editor-image';
 
 export async function run() {
   try {
@@ -38,12 +39,17 @@ export async function run() {
       editorVersion,
       customImage,
       containerRegistryRepository,
-      containerRegistryImageVersion,
+      containerRegistryImageVersion: containerRegistryImageVersion || '3',
     });
     const runnerContext = Action.runnerContext();
 
     try {
-      await Docker.run(baseImage, {
+      const image = await resolveEditorImage(baseImage.toString(), {
+        customImage,
+        repository: containerRegistryRepository,
+        generation: containerRegistryImageVersion,
+      });
+      await Docker.run(image, {
         actionFolder,
         editorVersion,
         workspace,
