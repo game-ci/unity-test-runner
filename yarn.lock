@@ -1745,13 +1745,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/semver@npm:^7.3.5":
-  version: 7.7.1
-  resolution: "@types/semver@npm:7.7.1"
-  checksum: 10/8f09e7e6ca3ded67d78ba7a8f7535c8d9cf8ced83c52e7f3ac3c281fe8c689c3fe475d199d94390dc04fc681d51f2358b430bb7b2e21c62de24f2bee2c719068
-  languageName: node
-  linkType: hard
-
 "@typescript/native-preview-darwin-arm64@npm:7.0.0-dev.20260505.1":
   version: 7.0.0-dev.20260505.1
   resolution: "@typescript/native-preview-darwin-arm64@npm:7.0.0-dev.20260505.1"
@@ -4164,11 +4157,11 @@ __metadata:
   linkType: hard
 
 "semver@npm:^6.1.0, semver@npm:^6.3.1":
-  version: 6.3.1
-  resolution: "semver@npm:6.3.1"
+  version: 6.3.2
+  resolution: "semver@npm:6.3.2"
   bin:
     semver: bin/semver.js
-  checksum: 10/1ef3a85bd02a760c6ef76a45b8c1ce18226de40831e02a00bad78485390b98b6ccaa31046245fc63bba4a47a6a592b6c7eedc65cc47126e60489f9cc1ce3ed7e
+  checksum: 10/57f6808743a77f209a9a53bd3eac1c4e83f4be00f83798bffd3af4d383511da3a9dd06cc29a0284c944136d5d90a7a25a175e8e587c75d62b2bb57794e98f8a0
   languageName: node
   linkType: hard
 
@@ -4489,7 +4482,6 @@ __metadata:
     "@actions/tool-cache": "npm:^2.0.1"
     "@game-ci/unity-engine-core": "game-ci/cli#commit=a9d35fd6cfae06bc130dcd49a48ccb8509197e38&workspace=@game-ci/unity-engine-core"
     "@types/node": "npm:^20.8.10"
-    "@types/semver": "npm:^7.3.5"
     "@typescript/native-preview": "npm:^7.0.0-dev.20260505.1"
     "@vercel/ncc": "npm:^0.33.1"
     "@vitest/coverage-istanbul": "npm:^4.1.12"
