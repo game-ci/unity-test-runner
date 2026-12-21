@@ -1745,6 +1745,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/semver@npm:^7.3.5":
+  version: 7.8.0
+  resolution: "@types/semver@npm:7.8.0"
+  checksum: 10/bbb33a88cdbc72759cf6b2750f1a28468f4470a61a1543061f494c21a53ad53bb85976e5282d79c811579e7073db0ecb6643ee0bcbf0466e8b5b3cb57ea97de0
+  languageName: node
+  linkType: hard
+
 "@typescript/native-preview-darwin-arm64@npm:7.0.0-dev.20260505.1":
   version: 7.0.0-dev.20260505.1
   resolution: "@typescript/native-preview-darwin-arm64@npm:7.0.0-dev.20260505.1"
@@ -4482,6 +4489,7 @@ __metadata:
     "@actions/tool-cache": "npm:^2.0.1"
     "@game-ci/unity-engine-core": "game-ci/cli#commit=a9d35fd6cfae06bc130dcd49a48ccb8509197e38&workspace=@game-ci/unity-engine-core"
     "@types/node": "npm:^20.8.10"
+    "@types/semver": "npm:^7.3.5"
     "@typescript/native-preview": "npm:^7.0.0-dev.20260505.1"
     "@vercel/ncc": "npm:^0.33.1"
     "@vitest/coverage-istanbul": "npm:^4.1.12"
