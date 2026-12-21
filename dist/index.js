@@ -44,6 +44,7 @@ exports.assetNameFor = assetNameFor;
 exports.binaryNameFor = binaryNameFor;
 exports.downloadCli = downloadCli;
 exports.resolveLatestTag = resolveLatestTag;
+const node_crypto_1 = __nccwpck_require__(6005);
 const fs = __importStar(__nccwpck_require__(93977));
 const os = __importStar(__nccwpck_require__(70612));
 const path = __importStar(__nccwpck_require__(49411));
@@ -52,6 +53,14 @@ const core = __importStar(__nccwpck_require__(42186));
 const tc = __importStar(__nccwpck_require__(27784));
 const CLI_REPO = 'game-ci/cli';
 const ROLLING_EDGE_TAG = 'edge';
+const RELEASE_TAG = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+/** Only release names of game-ci/cli reach the download URL, so no input can point it elsewhere. */
+function assertCliVersion(version) {
+    const valid = version === 'latest' || version === ROLLING_EDGE_TAG || RELEASE_TAG.test(version);
+    if (!valid) {
+        throw new Error(`Invalid cliVersion "${version}": use "latest", "edge" or a release tag such as "v0.1.0".`);
+    }
+}
 function assetNameFor(platform, arch) {
     const targets = {
         linux: { x64: 'linux-x64', arm64: 'linux-arm64' },
@@ -96,6 +105,7 @@ function binaryNameFor(platform) {
  * @param version A release tag (e.g. "v0.1.0"), "latest", or "edge".
  */
 async function downloadCli(version, githubToken) {
+    assertCliVersion(version);
     const asset = assetNameFor(process.platform, process.arch);
     const binaryName = binaryNameFor(process.platform);
     const resolvedVersion = version === 'latest' ? await resolveLatestTag(fetch, githubToken) : version;
@@ -106,6 +116,10 @@ async function downloadCli(version, githubToken) {
     const url = `https://github.com/${CLI_REPO}/releases/download/${resolvedVersion}/${asset}`;
     core.info(`Downloading game-ci CLI ${resolvedVersion} from ${url}`);
     const archivePath = await tc.downloadTool(url);
+    const digest = (0, node_crypto_1.createHash)('sha256')
+        .update(await fs.readFile(archivePath))
+        .digest('hex');
+    core.info(`Downloaded ${asset} (sha256 ${digest})`);
     const extractedDir = process.platform === 'win32'
         ? await tc.extractZip(archivePath)
         : await tc.extractTar(archivePath);

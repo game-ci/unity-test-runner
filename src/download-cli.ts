@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -7,6 +8,17 @@ import * as tc from '@actions/tool-cache';
 
 const CLI_REPO = 'game-ci/cli';
 const ROLLING_EDGE_TAG = 'edge';
+const RELEASE_TAG = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+/** Only release names of game-ci/cli reach the download URL, so no input can point it elsewhere. */
+function assertCliVersion(version: string): void {
+  const valid = version === 'latest' || version === ROLLING_EDGE_TAG || RELEASE_TAG.test(version);
+  if (!valid) {
+    throw new Error(
+      `Invalid cliVersion "${version}": use "latest", "edge" or a release tag such as "v0.1.0".`,
+    );
+  }
+}
 
 export function assetNameFor(platform: NodeJS.Platform, arch: string): string {
   const targets: Partial<Record<NodeJS.Platform, Partial<Record<string, string>>>> = {
@@ -57,6 +69,7 @@ export function binaryNameFor(platform: NodeJS.Platform): string {
  * @param version A release tag (e.g. "v0.1.0"), "latest", or "edge".
  */
 export async function downloadCli(version: string, githubToken?: string): Promise<string> {
+  assertCliVersion(version);
   const asset = assetNameFor(process.platform, process.arch);
   const binaryName = binaryNameFor(process.platform);
   const resolvedVersion =
@@ -71,6 +84,10 @@ export async function downloadCli(version: string, githubToken?: string): Promis
 
   core.info(`Downloading game-ci CLI ${resolvedVersion} from ${url}`);
   const archivePath = await tc.downloadTool(url);
+  const digest = createHash('sha256')
+    .update(await fs.readFile(archivePath))
+    .digest('hex');
+  core.info(`Downloaded ${asset} (sha256 ${digest})`);
   const extractedDir =
     process.platform === 'win32'
       ? await tc.extractZip(archivePath)

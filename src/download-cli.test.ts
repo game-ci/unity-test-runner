@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as fs from 'node:fs/promises';
 import * as cache from '@actions/cache';
+import * as core from '@actions/core';
 import * as tc from '@actions/tool-cache';
 import { downloadCli, resolveLatestTag } from './download-cli';
 
@@ -19,6 +21,7 @@ describe('downloadCli', () => {
     vi.mocked(tc.downloadTool).mockResolvedValue('/tmp/archive');
     vi.mocked(tc.extractTar).mockResolvedValue('/tmp/extracted');
     vi.mocked(tc.extractZip).mockResolvedValue('/tmp/extracted');
+    vi.mocked(fs.readFile).mockResolvedValue(Buffer.from('archive'));
   });
 
   afterEach(() => {
@@ -41,6 +44,24 @@ describe('downloadCli', () => {
     expect(cache.restoreCache).not.toHaveBeenCalled();
     expect(cache.saveCache).not.toHaveBeenCalled();
   });
+
+  it('logs the SHA-256 of the archive it downloaded', async () => {
+    await downloadCli('edge');
+
+    expect(core.info).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'sha256 0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3',
+      ),
+    );
+  });
+
+  it.each(['../../../evil/repo/releases/download/v1', 'v1.0.0/../x', 'main', ''])(
+    'rejects %j, which is not a release of game-ci/cli',
+    async (version) => {
+      await expect(downloadCli(version)).rejects.toThrow(/Invalid cliVersion/);
+      expect(tc.downloadTool).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // A GitHub Actions JS step does not automatically receive GITHUB_TOKEN in
