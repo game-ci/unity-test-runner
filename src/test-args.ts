@@ -153,7 +153,9 @@ export function testCliArgs({ getInput }: TestArgsOptions): string[] {
 
   const coverageEnabled = getInput('coverageEnabled');
   if (coverageEnabled && !isTruthy(coverageEnabled)) {
-    args.push('--no-coverageEnabled');
+    // game-ci/cli disables yargs' negation prefix in strict mode, so pass the
+    // boolean value explicitly instead of a --no-* flag it would reject.
+    args.push('--coverageEnabled=false');
   }
 
   for (const [input, flag] of STRING_FLAGS) {
