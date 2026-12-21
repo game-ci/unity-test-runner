@@ -78,18 +78,22 @@ describe('testCliArgs', () => {
     expect(testCliArgs(inputsOf({}))).not.toContain('--useHostNetwork');
   });
 
-  it('omits --no-coverageEnabled when unset (matches cli default true)', () => {
-    expect(testCliArgs(inputsOf({}))).not.toContain('--no-coverageEnabled');
+  it('omits coverageEnabled when unset (matches cli default true)', () => {
+    const args = testCliArgs(inputsOf({}));
+    expect(args).not.toContain('--coverageEnabled=false');
+    expect(args).not.toContain('--no-coverageEnabled');
   });
 
-  it('passes --no-coverageEnabled when coverageEnabled=false', () => {
-    expect(testCliArgs(inputsOf({ coverageEnabled: 'false' }))).toContain('--no-coverageEnabled');
+  it('passes --coverageEnabled=false when coverageEnabled=false', () => {
+    const args = testCliArgs(inputsOf({ coverageEnabled: 'false' }));
+    expect(args).toContain('--coverageEnabled=false');
+    expect(args).not.toContain('--no-coverageEnabled');
   });
 
-  it('does not pass --no-coverageEnabled when coverageEnabled=true', () => {
-    expect(testCliArgs(inputsOf({ coverageEnabled: 'true' }))).not.toContain(
-      '--no-coverageEnabled',
-    );
+  it('does not pass --coverageEnabled=false when coverageEnabled=true', () => {
+    const args = testCliArgs(inputsOf({ coverageEnabled: 'true' }));
+    expect(args).not.toContain('--coverageEnabled=false');
+    expect(args).not.toContain('--no-coverageEnabled');
   });
 
   describe('unityVersion', () => {
