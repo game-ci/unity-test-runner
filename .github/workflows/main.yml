@@ -2,6 +2,11 @@ name: Actions 😎
 on:
   push:
   workflow_dispatch:
+    inputs:
+      cliVersion:
+        description: 'game-ci/cli release to test with: a tag, "latest", or "edge" for its main branch'
+        required: false
+        default: 'latest'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -176,6 +181,7 @@ jobs:
       - uses: ./
         id: tests
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: ${{ matrix.testMode }}
@@ -256,6 +262,7 @@ jobs:
         id: allTests
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: all
@@ -350,6 +357,7 @@ jobs:
         id: editMode
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           runAsHostUser: ${{ matrix.runAsHostUser }}
@@ -441,6 +449,7 @@ jobs:
         id: playMode
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: playmode
@@ -531,6 +540,7 @@ jobs:
         id: standalone
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: standalone
@@ -621,6 +631,7 @@ jobs:
         id: standalone
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: standalone
@@ -702,6 +713,7 @@ jobs:
       - name: Tests in editmode 📝
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: editmode
@@ -711,6 +723,7 @@ jobs:
       - name: Tests in playmode 📺
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: playmode
@@ -720,6 +733,7 @@ jobs:
       - name: Tests in standalone 📺
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: standalone
@@ -763,6 +777,7 @@ jobs:
       - uses: ./
         id: packageTests
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: ${{ matrix.testMode }}
@@ -803,6 +818,7 @@ jobs:
         id: packageAllTests
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: all
@@ -853,6 +869,7 @@ jobs:
         id: packageEditMode
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: editmode
@@ -903,6 +920,7 @@ jobs:
         id: packagePlayMode
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: playmode
@@ -952,6 +970,7 @@ jobs:
       - name: Test package mode in editmode 📦📝
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: editmode
@@ -962,6 +981,7 @@ jobs:
       - name: Test package mode in playmode 📦📺
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: playmode
@@ -1003,6 +1023,7 @@ jobs:
         id: packageAllTests
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: all
@@ -1055,6 +1076,7 @@ jobs:
         id: packageAllTests
         uses: ./
         with:
+          cliVersion: ${{ inputs.cliVersion || 'latest' }}
           projectPath: ${{ matrix.projectPath }}
           unityVersion: ${{ matrix.unityVersion }}
           testMode: all
