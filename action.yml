@@ -16,7 +16,8 @@ inputs:
     default: 'latest'
     description:
       'Release tag of the game-ci/cli binary to install and run (e.g. "v0.1.0"). Defaults to the latest release; pin
-      this for reproducible test runs.'
+      this for reproducible test runs. "edge" runs the latest build of game-ci/cli''s main branch, downloaded fresh on
+      every run.'
   customImage:
     required: false
     default: ''

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -6,6 +7,18 @@ import * as core from '@actions/core';
 import * as tc from '@actions/tool-cache';
 
 const CLI_REPO = 'game-ci/cli';
+const ROLLING_EDGE_TAG = 'edge';
+const RELEASE_TAG = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+/** Only release names of game-ci/cli reach the download URL, so no input can point it elsewhere. */
+function assertCliVersion(version: string): void {
+  const valid = version === 'latest' || version === ROLLING_EDGE_TAG || RELEASE_TAG.test(version);
+  if (!valid) {
+    throw new Error(
+      `Invalid cliVersion "${version}": use "latest", "edge" or a release tag such as "v0.1.0".`,
+    );
+  }
+}
 
 export function assetNameFor(platform: NodeJS.Platform, arch: string): string {
   const targets: Partial<Record<NodeJS.Platform, Partial<Record<string, string>>>> = {
@@ -49,21 +62,32 @@ export function binaryNameFor(platform: NodeJS.Platform): string {
  * cache without ever pinning a job to a stale version: a fresh release
  * resolves to a new tag, and the cache simply misses once for it.
  *
- * @param version A release tag (e.g. "v0.1.0"), or "latest".
+ * "edge" is the rolling build of game-ci/cli's main branch: its assets
+ * change under the same tag, so it is downloaded on every run and never
+ * cached.
+ *
+ * @param version A release tag (e.g. "v0.1.0"), "latest", or "edge".
  */
 export async function downloadCli(version: string, githubToken?: string): Promise<string> {
+  assertCliVersion(version);
   const asset = assetNameFor(process.platform, process.arch);
   const binaryName = binaryNameFor(process.platform);
   const resolvedVersion =
     version === 'latest' ? await resolveLatestTag(fetch, githubToken) : version;
 
-  const cached = await restoreFromCache(resolvedVersion, binaryName);
+  const cacheable = resolvedVersion !== ROLLING_EDGE_TAG;
+
+  const cached = cacheable ? await restoreFromCache(resolvedVersion, binaryName) : null;
   if (cached) return cached;
 
   const url = `https://github.com/${CLI_REPO}/releases/download/${resolvedVersion}/${asset}`;
 
   core.info(`Downloading game-ci CLI ${resolvedVersion} from ${url}`);
   const archivePath = await tc.downloadTool(url);
+  const digest = createHash('sha256')
+    .update(await fs.readFile(archivePath))
+    .digest('hex');
+  core.info(`Downloaded ${asset} (sha256 ${digest})`);
   const extractedDir =
     process.platform === 'win32'
       ? await tc.extractZip(archivePath)
@@ -74,7 +98,7 @@ export async function downloadCli(version: string, githubToken?: string): Promis
     await fs.chmod(binaryPath, 0o755);
   }
 
-  await saveToCache(resolvedVersion, binaryName, extractedDir);
+  if (cacheable) await saveToCache(resolvedVersion, binaryName, extractedDir);
 
   return binaryPath;
 }

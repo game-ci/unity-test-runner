@@ -1,5 +1,68 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { resolveLatestTag } from './download-cli';
+import * as fs from 'node:fs/promises';
+import * as cache from '@actions/cache';
+import * as core from '@actions/core';
+import * as tc from '@actions/tool-cache';
+import { downloadCli, resolveLatestTag } from './download-cli';
+
+vi.mock('@actions/core');
+vi.mock('@actions/cache');
+vi.mock('@actions/tool-cache');
+vi.mock('node:fs/promises');
+
+// `edge` is a rolling prerelease: game-ci/cli replaces its assets on every
+// push to main. Cached under its tag name, a job would keep the first edge
+// binary it ever saw.
+describe('downloadCli', () => {
+  beforeEach(() => {
+    vi.mocked(cache.isFeatureAvailable).mockReturnValue(true);
+    vi.mocked(cache.restoreCache).mockResolvedValue(undefined);
+    vi.mocked(cache.saveCache).mockResolvedValue(1);
+    vi.mocked(tc.downloadTool).mockResolvedValue('/tmp/archive');
+    vi.mocked(tc.extractTar).mockResolvedValue('/tmp/extracted');
+    vi.mocked(tc.extractZip).mockResolvedValue('/tmp/extracted');
+    vi.mocked(fs.readFile).mockResolvedValue(Buffer.from('archive'));
+  });
+
+  afterEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('caches a release tag', async () => {
+    await downloadCli('v0.1.83');
+
+    expect(cache.restoreCache).toHaveBeenCalledOnce();
+    expect(cache.saveCache).toHaveBeenCalledOnce();
+  });
+
+  it('downloads the rolling edge build on every run, without the cache', async () => {
+    await downloadCli('edge');
+
+    expect(tc.downloadTool).toHaveBeenCalledWith(
+      expect.stringMatching(/^https:\/\/github\.com\/game-ci\/cli\/releases\/download\/edge\//),
+    );
+    expect(cache.restoreCache).not.toHaveBeenCalled();
+    expect(cache.saveCache).not.toHaveBeenCalled();
+  });
+
+  it('logs the SHA-256 of the archive it downloaded', async () => {
+    await downloadCli('edge');
+
+    expect(core.info).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'sha256 0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3',
+      ),
+    );
+  });
+
+  it.each(['../../../evil/repo/releases/download/v1', 'v1.0.0/../x', 'main', ''])(
+    'rejects %j, which is not a release of game-ci/cli',
+    async (version) => {
+      await expect(downloadCli(version)).rejects.toThrow(/Invalid cliVersion/);
+      expect(tc.downloadTool).not.toHaveBeenCalled();
+    },
+  );
+});
 
 // A GitHub Actions JS step does not automatically receive GITHUB_TOKEN in
 // process.env - a calling workflow has to set it explicitly via env:. Most
