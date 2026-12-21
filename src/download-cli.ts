@@ -6,6 +6,7 @@ import * as core from '@actions/core';
 import * as tc from '@actions/tool-cache';
 
 const CLI_REPO = 'game-ci/cli';
+const ROLLING_EDGE_TAG = 'edge';
 
 export function assetNameFor(platform: NodeJS.Platform, arch: string): string {
   const targets: Partial<Record<NodeJS.Platform, Partial<Record<string, string>>>> = {
@@ -49,7 +50,11 @@ export function binaryNameFor(platform: NodeJS.Platform): string {
  * cache without ever pinning a job to a stale version: a fresh release
  * resolves to a new tag, and the cache simply misses once for it.
  *
- * @param version A release tag (e.g. "v0.1.0"), or "latest".
+ * "edge" is the rolling build of game-ci/cli's main branch: its assets
+ * change under the same tag, so it is downloaded on every run and never
+ * cached.
+ *
+ * @param version A release tag (e.g. "v0.1.0"), "latest", or "edge".
  */
 export async function downloadCli(version: string, githubToken?: string): Promise<string> {
   const asset = assetNameFor(process.platform, process.arch);
@@ -57,7 +62,9 @@ export async function downloadCli(version: string, githubToken?: string): Promis
   const resolvedVersion =
     version === 'latest' ? await resolveLatestTag(fetch, githubToken) : version;
 
-  const cached = await restoreFromCache(resolvedVersion, binaryName);
+  const cacheable = resolvedVersion !== ROLLING_EDGE_TAG;
+
+  const cached = cacheable ? await restoreFromCache(resolvedVersion, binaryName) : null;
   if (cached) return cached;
 
   const url = `https://github.com/${CLI_REPO}/releases/download/${resolvedVersion}/${asset}`;
@@ -74,7 +81,7 @@ export async function downloadCli(version: string, githubToken?: string): Promis
     await fs.chmod(binaryPath, 0o755);
   }
 
-  await saveToCache(resolvedVersion, binaryName, extractedDir);
+  if (cacheable) await saveToCache(resolvedVersion, binaryName, extractedDir);
 
   return binaryPath;
 }

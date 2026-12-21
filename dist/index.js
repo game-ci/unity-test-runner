@@ -51,6 +51,7 @@ const cache = __importStar(__nccwpck_require__(27799));
 const core = __importStar(__nccwpck_require__(42186));
 const tc = __importStar(__nccwpck_require__(27784));
 const CLI_REPO = 'game-ci/cli';
+const ROLLING_EDGE_TAG = 'edge';
 function assetNameFor(platform, arch) {
     const targets = {
         linux: { x64: 'linux-x64', arm64: 'linux-arm64' },
@@ -88,13 +89,18 @@ function binaryNameFor(platform) {
  * cache without ever pinning a job to a stale version: a fresh release
  * resolves to a new tag, and the cache simply misses once for it.
  *
- * @param version A release tag (e.g. "v0.1.0"), or "latest".
+ * "edge" is the rolling build of game-ci/cli's main branch: its assets
+ * change under the same tag, so it is downloaded on every run and never
+ * cached.
+ *
+ * @param version A release tag (e.g. "v0.1.0"), "latest", or "edge".
  */
 async function downloadCli(version, githubToken) {
     const asset = assetNameFor(process.platform, process.arch);
     const binaryName = binaryNameFor(process.platform);
     const resolvedVersion = version === 'latest' ? await resolveLatestTag(fetch, githubToken) : version;
-    const cached = await restoreFromCache(resolvedVersion, binaryName);
+    const cacheable = resolvedVersion !== ROLLING_EDGE_TAG;
+    const cached = cacheable ? await restoreFromCache(resolvedVersion, binaryName) : null;
     if (cached)
         return cached;
     const url = `https://github.com/${CLI_REPO}/releases/download/${resolvedVersion}/${asset}`;
@@ -107,7 +113,8 @@ async function downloadCli(version, githubToken) {
     if (process.platform !== 'win32') {
         await fs.chmod(binaryPath, 0o755);
     }
-    await saveToCache(resolvedVersion, binaryName, extractedDir);
+    if (cacheable)
+        await saveToCache(resolvedVersion, binaryName, extractedDir);
     return binaryPath;
 }
 /** Resolves "latest" to its concrete release tag so it can be cached like any other version. */
