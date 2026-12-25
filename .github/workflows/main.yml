@@ -1101,3 +1101,36 @@ jobs:
           name: Package Coverage results (Multi Scope Registry) (${{ matrix.unityVersion }})
           path: ${{ steps.packageAllTests.outputs.coveragePath }}
           retention-days: 14
+
+  # One check for the Windows half of the matrix. It is not required by any
+  # branch rule. A run without Unity credentials fails it, because no Windows
+  # job ran.
+  windowsTests:
+    name: Windows tests
+    needs:
+      - unityCredentials
+      - testAllModesLikeInTheReadme
+      - testRunnerInAllModes
+      - testRunnerInEditMode
+      - testRunnerInPlayMode
+      - testRunnerInStandalone
+      - testRunnerInStandaloneWithIL2CPP
+      - testEachModeSequentially
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    # Reporting needs none of the Unity credentials the workflow hands to every job.
+    env:
+      UNITY_LICENSE: ''
+      UNITY_EMAIL: ''
+      UNITY_PASSWORD: ''
+      UNITY_SERIAL: ''
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check every Windows job of this run
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/windows-gate.mjs
