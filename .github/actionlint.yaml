@@ -1,0 +1,6 @@
+# actionlint 1.7.12 predates the `queue` key of `concurrency`, which GitHub added in May 2026.
+# Remove this once a release knows it: https://github.com/rhysd/actionlint/issues/657
+paths:
+  .github/workflows/main.yml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section'
