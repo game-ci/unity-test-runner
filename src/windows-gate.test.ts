@@ -134,6 +134,16 @@ describe('fetchJobs', () => {
     expect(jobs).toHaveLength(1);
   });
 
+  it('asks again when the connection drops while the answer is read', async () => {
+    const dropped = Response.json({});
+    vi.spyOn(dropped, 'json').mockRejectedValue(new TypeError('terminated'));
+    const answers = [dropped, page(['a'], 1)];
+
+    const jobs = await fetchJobs(run, { fetch: async () => answers.shift()!, wait: noWait, log });
+
+    expect(jobs).toHaveLength(1);
+  });
+
   it('gives up with the reason when the connection stays down', async () => {
     let asked = 0;
     const fetch = async () => {
@@ -174,6 +184,18 @@ describe('the Windows tests job', () => {
   it('waits for every job that runs on Windows', () => {
     expect(windowsMatrixJobs.length).toBeGreaterThan(0);
     expect(jobs.windowsTests.needs).toEqual(['unityCredentials', ...windowsMatrixJobs]);
+  });
+
+  it('is handed none of the Unity credentials', () => {
+    const { env } = yaml.load(fs.readFileSync('.github/workflows/main.yml', 'utf8')) as {
+      env: Record<string, string>;
+    };
+    const credentials = Object.keys(env).filter((name) => name.startsWith('UNITY_'));
+
+    expect(credentials.length).toBeGreaterThan(0);
+    expect(jobs.windowsTests.env).toEqual(
+      Object.fromEntries(credentials.map((name) => [name, ''])),
+    );
   });
 
   it('reports even when a job it waits for failed or was skipped', () => {

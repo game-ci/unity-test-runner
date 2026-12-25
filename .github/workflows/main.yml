@@ -1121,6 +1121,12 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # Reporting needs none of the Unity credentials the workflow hands to every job.
+    env:
+      UNITY_LICENSE: ''
+      UNITY_EMAIL: ''
+      UNITY_PASSWORD: ''
+      UNITY_SERIAL: ''
     steps:
       - uses: actions/checkout@v7
 
