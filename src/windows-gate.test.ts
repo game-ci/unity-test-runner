@@ -121,6 +121,41 @@ describe('fetchJobs', () => {
     expect(said).toEqual(['GitHub answered 502; asking again (1 of 5).']);
   });
 
+  it('asks again after a dropped connection', async () => {
+    const answers = [new TypeError('fetch failed'), page(['a'], 1)];
+    const fetch = async () => {
+      const answer = answers.shift()!;
+      if (answer instanceof Error) throw answer;
+      return answer;
+    };
+
+    const jobs = await fetchJobs(run, { fetch, wait: noWait, log });
+
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('gives up with the reason when the connection stays down', async () => {
+    let asked = 0;
+    const fetch = async () => {
+      asked++;
+      throw new TypeError('fetch failed');
+    };
+
+    await expect(fetchJobs(run, { fetch, wait: noWait, log })).rejects.toThrow('fetch failed');
+    expect(asked).toBe(5);
+  });
+
+  it('does not ask again after a refusal', async () => {
+    let asked = 0;
+    const fetch = async () => {
+      asked++;
+      return new Response('', { status: 403 });
+    };
+
+    await expect(fetchJobs(run, { fetch, wait: noWait, log })).rejects.toThrow('403');
+    expect(asked).toBe(1);
+  });
+
   it('gives up with the status when the error stays', async () => {
     const fetch = async () => new Response('', { status: 502 });
 

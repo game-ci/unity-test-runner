@@ -45,16 +45,22 @@ export function judgeWindowsJobs({ needs, jobs }) {
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 async function fetchPage(url, token, { fetch, wait, log }) {
-  for (let attempt = 1; ; attempt++) {
-    const response = await fetch(url, {
-      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
-    });
-    if (response.ok) return response.json();
+  const headers = { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' };
 
-    if (response.status < 500 || attempt === attempts) {
-      throw new Error(`GitHub answered ${response.status} for ${url}`);
+  for (let attempt = 1; ; attempt++) {
+    let failure;
+    try {
+      const response = await fetch(url, { headers });
+      if (response.ok) return await response.json();
+
+      failure = `GitHub answered ${response.status}`;
+      if (response.status < 500) attempt = attempts;
+    } catch (error) {
+      failure = `GitHub could not be reached (${error.message})`;
     }
-    log(`GitHub answered ${response.status}; asking again (${attempt} of ${attempts}).`);
+
+    if (attempt >= attempts) throw new Error(`${failure} for ${url}`);
+    log(`${failure}; asking again (${attempt} of ${attempts}).`);
     await wait(attempt * 5000);
   }
 }
