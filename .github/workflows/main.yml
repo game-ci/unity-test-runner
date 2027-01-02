@@ -8,9 +8,11 @@ on:
         required: false
         default: 'latest'
 
+# One queue for every branch: the Unity jobs share one account, which Unity
+# lets log in about 10 times a minute, so two runs at once fail each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  queue: max
 
 env:
   UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
